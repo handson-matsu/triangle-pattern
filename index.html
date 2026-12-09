@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>三角形もようメーカー</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./script.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="identity"><svg viewBox="0 0 42 42" aria-hidden="true"><path fill="#fff" d="M21 7 8 30h26Z"/><path fill="#a9edda" d="m21 30 6.5-11.5L34 30Z"/></svg><h1>三角形もようメーカー</h1></div>
+    <button id="save" class="primary" disabled><span aria-hidden="true">⇩</span> 画像を保存</button>
+  </header>
+  <main>
+    <aside class="settings" aria-label="三角形の設定">
+      <h2>三角形をえらぶ</h2>
+      <div class="types" aria-label="三角形の種類">
+        <button data-kind="equilateral"><svg viewBox="0 0 50 44" aria-hidden="true"><path d="M25 5 5 39h40Z"/></svg>正三角形</button>
+        <button data-kind="isosceles"><svg viewBox="0 0 50 44" aria-hidden="true"><path d="M25 4 11 39h28Z"/></svg>二等辺三角形</button>
+        <button data-kind="right"><svg viewBox="0 0 50 44" aria-hidden="true"><path d="M8 5v34h34Z"/></svg>直角二等辺三角形</button>
+      </div>
+      <section id="shape-settings">
+        <div class="section-title"><h2>形と大きさ</h2><output id="size-label"></output></div>
+        <svg id="preview" viewBox="0 0 240 166" aria-label="三角形のプレビュー"></svg>
+        <p id="shape-hint" hidden>頂点を上下に動かそう</p>
+        <div class="size"><button id="smaller" aria-label="小さく">−</button><input id="size" type="range" min="96" max="180" step="4" aria-label="三角形の大きさ"><button id="larger" aria-label="大きく">＋</button></div>
+      </section>
+      <button id="lock" class="primary">この三角形ではじめる</button>
+      <section class="colors">
+        <h2>色をかえる</h2>
+        <div id="palette"></div>
+      </section>
+    </aside>
+    <section class="workspace" aria-label="もようづくり">
+      <div class="workspace-header">
+        <div class="section-title"><h2>もようをつくる</h2><output id="count" aria-live="polite"></output></div>
+        <div class="options">
+          <button id="snap" aria-pressed="true"><span aria-hidden="true">✓</span> ぴたっと <strong>ON</strong></button>
+          <details id="display"><summary>表示 <span aria-hidden="true">⌄</span></summary>
+            <div class="display-menu">
+              <label><input type="checkbox" data-mark="edges"> 同じ長さの辺</label>
+              <label><input type="checkbox" data-mark="angles"> 同じ大きさの角</label>
+              <label><input type="checkbox" data-mark="right"> 直角</label>
+              <label><input type="checkbox" data-mark="outline" checked> 境界線</label>
+              <label for="grid">方眼</label>
+              <select id="grid"><option value="none">なし</option><option value="square">正方方眼</option><option value="triangle">三角方眼</option></select>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="board-frame">
+        <svg id="board" viewBox="0 0 960 600" aria-label="模様の作業領域">
+          <defs>
+            <pattern id="square" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#d2dce5"/></pattern>
+            <pattern id="triangle" width="48" height="83.13844" patternUnits="userSpaceOnUse"><path d="M0 0H48M0 41.56922H48M0 0L48 83.13844M48 0L0 83.13844M48 0L72 41.56922 48 83.13844M0 0L-24 41.56922 0 83.13844" fill="none" stroke="#d2dce5"/></pattern>
+          </defs>
+          <rect width="960" height="600" fill="#fff"/>
+          <rect id="grid-layer" width="960" height="600" fill="none"/>
+          <g id="art"></g><g id="overlays"></g>
+        </svg>
+        <p id="empty">三角形をえらんで、もようをつくろう。</p>
+      </div>
+      <div class="toolbar">
+        <button id="add" class="primary"><span aria-hidden="true">＋</span> ふやす</button>
+        <button id="color" aria-expanded="false"><span aria-hidden="true">●</span> 色をかえる</button>
+        <button id="delete"><span aria-hidden="true">×</span> 消す</button>
+        <button id="undo"><span aria-hidden="true">↶</span> もどす</button>
+        <button id="redo"><span aria-hidden="true">↷</span> やりなおす</button>
+        <button id="reset"><span aria-hidden="true">↺</span> はじめから</button>
+      </div>
+      <div id="quick-colors" hidden></div>
+    </section>
+  </main>
+  <dialog id="confirm-dialog">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2><p>いまのもようを消します。よろしいですか？</p>
+      <div class="dialog-actions"><button value="cancel" autofocus>やめる</button><button class="primary" value="yes">はじめから</button></div>
+    </form>
+  </dialog>
+  <dialog id="save-dialog">
+    <form method="dialog">
+      <h2>画像を保存</h2>
+      <div class="save-options"><label><input type="radio" name="extent" value="pattern" checked> 模様だけ</label><label><input type="radio" name="extent" value="board"> 作業領域全体</label></div>
+      <img id="export-preview" alt="保存する画像のプレビュー">
+      <p id="save-error" role="status"></p>
+      <div class="dialog-actions"><button value="close">とじる</button><button type="button" id="share" hidden>共有する</button><button type="button" class="primary" id="download">PNGを保存</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
