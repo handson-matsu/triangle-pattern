@@ -27,7 +27,7 @@ let drag;
 let apexDrag;
 let cue;
 let exportUrl;
-let exportBlob;
+let exportFile;
 let exportVersion = 0;
 let exportSequence = 0;
 const past = [];
@@ -559,31 +559,82 @@ async function makePng(whole) {
       blob ? resolve(blob) : reject(new Error("PNG")), "image/png"));
   } finally {
     URL.revokeObjectURL(source);
+    // Release the backing store before another full-size export on iPad.
+    canvas.width = canvas.height = 0;
   }
 }
 
+const saveDialog = $("#save-dialog");
+const exportPreview = $("#export-preview");
+const downloadLink = $("#download");
+const shareButton = $("#share");
+const saveHint = $("#save-hint");
+const saveStatus = $("#save-error");
+const appleTouch = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 function releaseExport() {
+  downloadLink.removeAttribute("href");
+  downloadLink.setAttribute("aria-disabled", "true");
+  exportPreview.removeAttribute("src");
   if (exportUrl) URL.revokeObjectURL(exportUrl);
-  exportUrl = exportBlob = null;
-  $("#export-preview").removeAttribute("src");
+  exportUrl = exportFile = null;
+}
+
+function previewDataUrl(blob) {
+  // Use an inline PNG for the native image menu on touch devices.
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reader.onabort = () => resolve(null);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function supportsFileShare(file) {
+  try {
+    return typeof navigator.share === "function" && navigator.canShare?.({ files: [file] }) === true;
+  } catch {
+    return false;
+  }
 }
 
 async function showExport() {
   const version = ++exportVersion;
   releaseExport();
-  $("#download").disabled = true;
-  $("#share").hidden = true;
-  $("#save-error").textContent = "";
+  shareButton.hidden = true;
+  shareButton.classList.remove("primary");
+  downloadLink.classList.add("primary");
+  saveHint.hidden = true;
+  saveStatus.textContent = "画像を作っています…";
   try {
     const blob = await makePng($('input[name="extent"]:checked').value === "board");
-    if (version !== exportVersion || !$("#save-dialog").open) return;
-    exportBlob = blob;
+    const previewSource = appleTouch ? await previewDataUrl(blob) : null;
+    if (version !== exportVersion || !saveDialog.open) return;
+
+    const name = filename();
     exportUrl = URL.createObjectURL(blob);
-    $("#export-preview").src = exportUrl;
-    $("#download").disabled = false;
-    $("#share").hidden = !navigator.canShare?.({ files: [new File([blob], "pattern.png", { type: blob.type })] });
+    exportPreview.src = previewSource || exportUrl;
+    downloadLink.href = exportUrl;
+    downloadLink.download = name;
+    downloadLink.removeAttribute("aria-disabled");
+
+    if (typeof File === "function") exportFile = new File([blob], name, { type: "image/png" });
+    const shareAvailable = !!exportFile && supportsFileShare(exportFile);
+    shareButton.hidden = !shareAvailable;
+    if (appleTouch) {
+      shareButton.classList.toggle("primary", shareAvailable);
+      downloadLink.classList.toggle("primary", !shareAvailable);
+      saveHint.textContent = shareAvailable
+        ? "「共有して保存」から「画像を保存」や「ファイルに保存」をえらべます。保存できないときは、上の画像を長押ししてください。"
+        : "「PNGを保存」で保存できないときは、上の画像を長押しして「画像を保存」をえらんでください。";
+      saveHint.hidden = false;
+    }
+    saveStatus.textContent = "";
   } catch {
-    if (version === exportVersion) $("#save-error").textContent = "画像を作れませんでした。もう一度ためしてください。";
+    if (version !== exportVersion || !saveDialog.open) return;
+    releaseExport();
+    saveStatus.textContent = "画像を作れませんでした。「とじる」を押して、もう一度「画像を保存」を押してください。";
   }
 }
 
@@ -595,32 +646,28 @@ function filename() {
 }
 
 $("#save").addEventListener("click", () => {
-  $("#save-dialog").showModal();
+  saveDialog.showModal();
   showExport();
 });
 all('input[name="extent"]').forEach(input => input.addEventListener("change", showExport));
-$("#save-dialog").addEventListener("close", () => {
+saveDialog.addEventListener("close", () => {
+  if (saveDialog.open) return;
   ++exportVersion;
   releaseExport();
 });
-$("#download").addEventListener("click", () => {
-  if (!exportBlob) return;
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(exportBlob);
-  link.href = url;
-  link.download = filename();
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
-});
-$("#share").addEventListener("click", async () => {
-  if (!exportBlob) return;
+shareButton.addEventListener("click", async () => {
+  if (!exportFile) return;
+  const version = exportVersion;
+  const file = exportFile;
+  saveStatus.textContent = "";
   try {
-    const file = new File([exportBlob], filename(), { type: "image/png" });
+    // Share the prepared file directly from this tap, while activation is live.
     await navigator.share({ files: [file] });
   } catch (error) {
-    if (error.name !== "AbortError") $("#save-error").textContent = "共有できませんでした。「PNGを保存」も使えます。";
+    if (version !== exportVersion || !saveDialog.open || error.name === "AbortError") return;
+    saveStatus.textContent = appleTouch
+      ? "共有できませんでした。「PNGを保存」を押すか、上の画像を長押しして保存してください。"
+      : "共有できませんでした。「PNGを保存」を押してください。";
   }
 });
 

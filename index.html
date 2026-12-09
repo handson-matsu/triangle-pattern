@@ -83,8 +83,13 @@
       <h2>画像を保存</h2>
       <div class="save-options"><label><input type="radio" name="extent" value="pattern" checked> 模様だけ</label><label><input type="radio" name="extent" value="board"> 作業領域全体</label></div>
       <img id="export-preview" alt="保存する画像のプレビュー">
+      <p id="save-hint" hidden></p>
       <p id="save-error" role="status"></p>
-      <div class="dialog-actions"><button value="close">とじる</button><button type="button" id="share" hidden>共有する</button><button type="button" class="primary" id="download">PNGを保存</button></div>
+      <div class="dialog-actions">
+        <button value="close">とじる</button>
+        <button type="button" id="share" hidden>共有して保存</button>
+        <a id="download" class="primary" download aria-disabled="true">PNGを保存</a>
+      </div>
     </form>
   </dialog>
 </body>
