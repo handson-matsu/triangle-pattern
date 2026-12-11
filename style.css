@@ -31,6 +31,10 @@ button:disabled { opacity: .44; cursor: default; }
   padding: 10px clamp(14px, 2.4vw, 36px); background: white; border-bottom: 1px solid var(--line);
 }
 .identity, .section-title, .options, .toolbar, .dialog-actions { display: flex; align-items: center; gap: 10px; }
+.modes { display: flex; gap: 6px; margin-left: auto; }
+.modes button { min-width: 96px; padding-inline: 8px; }
+.modes button[aria-pressed="true"]::before { content: "✓ "; }
+.mono .types svg { fill: white; stroke: black; }
 .identity svg { width: 42px; flex: 0 0 42px; background: var(--teal); border-radius: 11px; }
 h1 { font-size: clamp(18px, 2.4vw, 27px); margin: 0; }
 h2 { font-size: 20px; margin: 0; }
@@ -46,10 +50,11 @@ main {
 .types { display: grid; gap: 6px; }
 .types button { display: flex; align-items: center; gap: 7px; padding: 4px 6px; text-align: left; position: relative; }
 .types svg { flex: 0 0 36px; width: 36px; height: 35px; fill: #88d9c7; stroke: #175749; stroke-width: 2.5; }
-.types button[aria-pressed="true"], #snap[aria-pressed="true"] { background: #e7f7f2; border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.modes button[aria-pressed="true"], .types button[aria-pressed="true"], #snap[aria-pressed="true"] { background: #e7f7f2; border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
 .types button[aria-pressed="true"]::after { content: "✓"; margin-left: auto; color: #075b50; }
 #shape-settings { display: grid; gap: 4px; }
 #preview { width: 100%; height: 132px; min-width: 0; background: #f2f7fa; border-radius: 10px; touch-action: none; }
+#preview.isosceles { height: 166px; }
 #shape-hint { margin: 0; }
 .size { display: flex; align-items: center; gap: 5px; }
 .size input { width: 100%; min-width: 0; height: 44px; accent-color: var(--teal); }
@@ -108,6 +113,7 @@ dialog::backdrop { background: #142a42a0; }
 #download[aria-disabled="true"] { opacity: .44; cursor: default; }
 @media (max-height: 790px) and (min-width: 781px) {
   #preview { height: 104px; }
+  #preview.isosceles { height: 132px; }
   .settings { gap: 8px; }
 }
 @media (max-width: 780px) and (orientation: portrait), (max-width: 620px) {
@@ -117,7 +123,22 @@ dialog::backdrop { background: #142a42a0; }
   .types button[aria-pressed="true"]::after { position: absolute; top: 3px; right: 5px; }
   #board { width: 100%; }
   #palette { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  /* Keep the board below the settings stationary when switching modes. */
+  .settings .colors[hidden] { display: grid !important; visibility: hidden; }
 }
 @media (min-width: 621px) and (max-width: 1150px) and (orientation: landscape) {
   #board { width: min(100%, calc((100dvh - 280px) * 1.6)); }
+}
+
+@media (max-width: 680px) {
+  .masthead { flex-wrap: wrap; }
+  .identity { width: 100%; }
+  .modes { margin-left: 0; }
+  .modes button { min-width: 0; }
+}
+@media (min-width: 1151px) and (min-aspect-ratio: 8/5) {
+  /* Keep the toolbar in view without reducing the board or touch targets. */
+  .masthead { padding-block: 5px; }
+  main { padding-top: 8px; }
+  .workspace { padding-top: 8px; gap: 8px; }
 }

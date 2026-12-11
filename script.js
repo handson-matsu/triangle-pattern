@@ -16,7 +16,11 @@ const colors = [
 const marks = { edges: false, angles: false, right: false, outline: true };
 let kind = "equilateral";
 let size = 132;
-let ratio = 1.03;
+const shapeRatios = [120, 90, 72, 60, 45, 40, 36, 30].map(degrees =>
+  .5 / Math.tan(degrees * Math.PI / 360));
+let ratio = shapeRatios[4];
+let freeShape = false;
+let monochrome = true;
 let color = 2;
 let pieces = [];
 let selected = null;
@@ -87,11 +91,12 @@ function line(parent, a, b, attrs = {}) {
 
 function paintTriangle(parent, vertices, fill, options) {
   svgElement("polygon", {
-    points: verticesText(vertices), fill, stroke: options.outline ? "#243d53" : "none",
+    points: verticesText(vertices), fill: monochrome ? "#fff" : fill,
+    stroke: monochrome ? "#000" : options.outline ? "#243d53" : "none",
     "stroke-width": 2.5, "stroke-linejoin": "round"
   }, parent);
   if (!options.edges && !options.angles && !options.right) return;
-  const pen = { fill: "none", stroke: "#243044", "stroke-width": 2.6, "stroke-linecap": "round" };
+  const pen = { fill: "none", stroke: monochrome ? "#000" : "#243044", "stroke-width": 2.6, "stroke-linecap": "round" };
   const vectors = vertices.map((vertex, i) => sub(vertices[(i + 1) % 3], vertex));
   const lengths = vectors.map(length);
   const corners = vertices.map((vertex, i) => {
@@ -173,10 +178,13 @@ function renderBoard() {
   if (cue?.length === 1) svgElement("circle", { cx: cue[0].x, cy: cue[0].y, r: 6 * unit, fill: "#fff", stroke: "#087667", "stroke-width": 3 * unit, "pointer-events": "none" }, overlays);
 }
 
-const previewBaseline = 134;
 const previewScale = .49;
 function renderPreview() {
   preview.replaceChildren();
+  const isosceles = kind === "isosceles";
+  const previewBaseline = isosceles ? 190 : 134;
+  preview.classList.toggle("isosceles", isosceles);
+  preview.setAttribute("viewBox", isosceles ? "0 0 240 210" : "0 0 240 166");
   const local = geometry();
   const bottom = bounds(local).bottom;
   const centerX = kind === "right" ? midpoint(local[0], local[1]).x : 0;
@@ -189,8 +197,8 @@ function renderPreview() {
   const p = vertices[0];
   const handle = svgElement("g", {
     class: "apex", "data-apex": "", role: "slider", tabindex: "0",
-    "aria-label": "頂点の高さ", "aria-valuemin": "30", "aria-valuemax": "125",
-    "aria-valuenow": Math.round(ratio * 100), "aria-orientation": "vertical",
+    "aria-label": "頂点の高さ", "aria-valuemin": "0", "aria-valuemax": "100",
+    "aria-valuenow": Math.round(100 * (ratio - shapeRatios[0]) / (shapeRatios[7] - shapeRatios[0])), "aria-orientation": "vertical",
     transform: `translate(${p.x} ${p.y})`
   }, preview);
   svgElement("circle", { r: 25, fill: "transparent" }, handle);
@@ -209,6 +217,7 @@ function renderPalette() {
 function render() {
   all("[data-kind]").forEach(button => button.setAttribute("aria-pressed", button.dataset.kind === kind));
   $("#shape-settings").hidden = started;
+  $("#free-setting").hidden = started || kind !== "isosceles";
   $("#shape-hint").hidden = kind !== "isosceles";
   $("#size").value = size;
   $("#size-label").textContent = size < 120 ? "小さめ" : size >= 156 ? "大きめ" : "ふつう";
@@ -415,16 +424,30 @@ function finishDrag(event) {
 }
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(event => board.addEventListener(event, finishDrag));
 
-function setAspect(value, useSnap) {
-  ratio = clamp(value, .30, 1.25);
-  if (useSnap) {
-    const referenceAngles = [45, 60, 72, 90, 120];
-    const angle = 2 * Math.atan(.5 / ratio);
-    const closest = referenceAngles.find(reference => Math.abs(reference * Math.PI / 180 - angle) < .043);
-    if (closest) ratio = .5 / Math.tan(closest * Math.PI / 360);
+function setAspect(value, moving = false) {
+  if (freeShape) {
+    ratio = clamp(value, shapeRatios[0], shapeRatios[7]);
+    if (moving) {
+      const angle = 2 * Math.atan(.5 / ratio);
+      const closest = [45, 60, 72, 90, 120].find(degrees =>
+        Math.abs(degrees * Math.PI / 180 - angle) < .043);
+      if (closest) ratio = .5 / Math.tan(closest * Math.PI / 360);
+    }
+  } else {
+    const nearest = shapeRatios.reduce((best, candidate) =>
+      Math.abs(candidate - value) < Math.abs(best - value) ? candidate : best);
+    // Keep the current step near a midpoint until the pointer moves clearly past it.
+    const margin = moving ? .2 * Math.abs(nearest - ratio) : 0;
+    if (!moving || Math.abs(value - nearest) + margin <= Math.abs(value - ratio)) ratio = nearest;
   }
   past.length = future.length = 0;
 }
+
+$("#free-shape").addEventListener("change", event => {
+  freeShape = event.target.checked;
+  if (!freeShape) setAspect(ratio);
+  renderPreview();
+});
 
 preview.addEventListener("pointerdown", event => {
   if (apexDrag || !event.isPrimary || event.button !== 0 || !event.target.closest("[data-apex]")) return;
@@ -439,17 +462,40 @@ preview.addEventListener("pointermove", event => {
 });
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(type => preview.addEventListener(type, event => {
   if (event.pointerId !== apexDrag?.id) return;
-  if (type !== "pointerup") ratio = apexDrag.ratio;
+  if (type !== "pointerup") {
+    ratio = apexDrag.ratio;
+  } else if (!freeShape) {
+    const y = pointerPosition(preview, event).y;
+    setAspect(apexDrag.ratio + (apexDrag.y - y) / (size * previewScale));
+  }
   apexDrag = null;
   render();
 }));
 preview.addEventListener("keydown", event => {
   if (!event.target.closest("[data-apex]") || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
   event.preventDefault();
-  setAspect(ratio + (event.key === "ArrowUp" ? .04 : -.04), false);
+  const step = event.key === "ArrowUp" ? 1 : -1;
+  if (freeShape) setAspect(ratio + step * .04);
+  else setAspect(shapeRatios[clamp(shapeRatios.indexOf(ratio) + step, 0, shapeRatios.length - 1)]);
   renderPreview();
   preview.querySelector("[data-apex]").focus();
 });
+
+function setMode(mode) {
+  monochrome = mode === "mono";
+  document.body.classList.toggle("mono", monochrome);
+  all("[data-mode]").forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === mode));
+  $(".colors").hidden = monochrome;
+  $("#color").hidden = monochrome;
+  $("#quick-colors").hidden = true;
+  $("#color").setAttribute("aria-expanded", false);
+  const outline = $('[data-mark="outline"]');
+  outline.checked = monochrome || marks.outline;
+  outline.disabled = monochrome;
+  render();
+}
+
+all("[data-mode]").forEach(button => button.addEventListener("click", () => setMode(button.dataset.mode)));
 
 function setColor(index) {
   if (drag) return;
@@ -672,7 +718,7 @@ shareButton.addEventListener("click", async () => {
 });
 
 new ResizeObserver(renderBoard).observe(board);
-render();
+setMode("mono");
 
 // The deferred script runs once per document, including after a reload.
 try {

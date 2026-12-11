@@ -7,9 +7,13 @@
   <link rel="stylesheet" href="./style.css">
   <script src="./script.js" defer></script>
 </head>
-<body>
+<body class="mono">
   <header class="masthead">
     <div class="identity"><svg viewBox="0 0 42 42" aria-hidden="true"><path fill="#fff" d="M21 7 8 30h26Z"/><path fill="#a9edda" d="m21 30 6.5-11.5L34 30Z"/></svg><h1>三角形もようメーカー</h1></div>
+    <div class="modes" role="group" aria-label="色の表示">
+      <button data-mode="mono" aria-pressed="true">白黒</button>
+      <button data-mode="color" aria-pressed="false">カラー</button>
+    </div>
     <button id="save" class="primary" disabled><span aria-hidden="true">⇩</span> 画像を保存</button>
   </header>
   <main>
@@ -27,7 +31,7 @@
         <div class="size"><button id="smaller" aria-label="小さく">−</button><input id="size" type="range" min="96" max="180" step="4" aria-label="三角形の大きさ"><button id="larger" aria-label="大きく">＋</button></div>
       </section>
       <button id="lock" class="primary">この三角形ではじめる</button>
-      <section class="colors">
+      <section class="colors" hidden>
         <h2>色をかえる</h2>
         <div id="palette"></div>
       </section>
@@ -43,6 +47,7 @@
               <label><input type="checkbox" data-mark="angles"> 同じ大きさの角</label>
               <label><input type="checkbox" data-mark="right"> 直角</label>
               <label><input type="checkbox" data-mark="outline" checked> 境界線</label>
+              <label id="free-setting" hidden><input type="checkbox" id="free-shape"> 頂点を自由に動かす</label>
               <label for="grid">方眼</label>
               <select id="grid"><option value="none">なし</option><option value="square">正方方眼</option><option value="triangle">三角方眼</option></select>
             </div>
@@ -63,7 +68,7 @@
       </div>
       <div class="toolbar">
         <button id="add" class="primary"><span aria-hidden="true">＋</span> ふやす</button>
-        <button id="color" aria-expanded="false"><span aria-hidden="true">●</span> 色をかえる</button>
+        <button hidden id="color" aria-expanded="false"><span aria-hidden="true">●</span> 色をかえる</button>
         <button id="delete"><span aria-hidden="true">×</span> 消す</button>
         <button id="undo"><span aria-hidden="true">↶</span> もどす</button>
         <button id="redo"><span aria-hidden="true">↷</span> やりなおす</button>
