@@ -16,9 +16,9 @@ const colors = [
 const marks = { edges: false, angles: false, right: false, outline: true };
 let kind = "equilateral";
 let size = 132;
-const shapeRatios = [120, 90, 72, 60, 45, 40, 36, 30].map(degrees =>
+const shapeRatios = [120, 72, 45, 40, 36, 30].map(degrees =>
   .5 / Math.tan(degrees * Math.PI / 360));
-let ratio = shapeRatios[4];
+let ratio = shapeRatios[2];
 let freeShape = false;
 let monochrome = true;
 let color = 2;
@@ -198,7 +198,7 @@ function renderPreview() {
   const handle = svgElement("g", {
     class: "apex", "data-apex": "", role: "slider", tabindex: "0",
     "aria-label": "頂点の高さ", "aria-valuemin": "0", "aria-valuemax": "100",
-    "aria-valuenow": Math.round(100 * (ratio - shapeRatios[0]) / (shapeRatios[7] - shapeRatios[0])), "aria-orientation": "vertical",
+    "aria-valuenow": Math.round(100 * (ratio - shapeRatios[0]) / (shapeRatios.at(-1) - shapeRatios[0])), "aria-orientation": "vertical",
     transform: `translate(${p.x} ${p.y})`
   }, preview);
   svgElement("circle", { r: 25, fill: "transparent" }, handle);
@@ -426,7 +426,7 @@ function finishDrag(event) {
 
 function setAspect(value, moving = false) {
   if (freeShape) {
-    ratio = clamp(value, shapeRatios[0], shapeRatios[7]);
+    ratio = clamp(value, shapeRatios[0], shapeRatios.at(-1));
     if (moving) {
       const angle = 2 * Math.atan(.5 / ratio);
       const closest = [45, 60, 72, 90, 120].find(degrees =>
