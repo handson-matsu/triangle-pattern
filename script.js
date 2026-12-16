@@ -73,6 +73,28 @@ function bounds(vertices) {
   };
 }
 
+function trianglesOverlap(a, b) {
+  // A separating axis, or contact along one, means the interiors are disjoint.
+  const tolerance = 1e-7;
+  for (const triangle of [a, b]) {
+    for (let i = 0; i < 3; i++) {
+      const edge = sub(triangle[(i + 1) % 3], triangle[i]);
+      const axis = scale(point(-edge.y, edge.x), 1 / length(edge));
+      const project = vertex => vertex.x * axis.x + vertex.y * axis.y;
+      const pa = a.map(project);
+      const pb = b.map(project);
+      if (Math.max(...pa) <= Math.min(...pb) + tolerance ||
+          Math.max(...pb) <= Math.min(...pa) + tolerance) return false;
+    }
+  }
+  return true;
+}
+
+function overlapsAnother(piece) {
+  const vertices = world(piece);
+  return pieces.some(other => other.id !== piece.id && trianglesOverlap(vertices, world(other)));
+}
+
 function constrain(piece) {
   const b = bounds(geometry().map(vertex => rotate(vertex, piece.angle)));
   return { ...piece, x: clamp(piece.x, 0 - b.left, width - b.right), y: clamp(piece.y, 0 - b.top, height - b.bottom) };
@@ -135,6 +157,7 @@ function screenScale(svg) {
 
 function renderBoard() {
   art.replaceChildren();
+  overlays.getAnimations().forEach(animation => animation.cancel());
   overlays.replaceChildren();
   for (const piece of pieces) {
     const group = svgElement("g", { class: "piece", "data-id": piece.id }, art);
@@ -259,6 +282,7 @@ function travel(from, to) {
 }
 
 function changeSize(value) {
+  if (started || apexDrag) return;
   size = clamp(value, 96, 180);
   past.length = future.length = 0;
   render();
@@ -272,23 +296,31 @@ function placement() {
   const candidates = Array.from({ length: 96 }, (_, i) =>
     constrain({ ...template, x: origin.x + (i % 12) * 58, y: origin.y + Math.floor(i / 12) * 53 }));
   candidates.push(center);
-  // Include occupied centroids in the comparison regardless of their orientation.
-  let best = center;
-  let clearance = -1;
-  for (const candidate of candidates) {
-    const distance = pieces.reduce((nearest, piece) => Math.min(nearest, length(sub(candidate, piece))), Infinity);
-    if (distance > clearance) {
-      best = candidate;
-      clearance = distance;
+  // Try the usual placements in order of clearance from occupied centroids.
+  const ranked = candidates.map(candidate => ({
+    candidate,
+    clearance: pieces.reduce((nearest, piece) => Math.min(nearest, length(sub(candidate, piece))), Infinity)
+  }));
+  ranked.sort((a, b) => b.clearance - a.clearance);
+  const open = ranked.find(({ candidate }) => !overlapsAnother(candidate));
+  if (open) return open.candidate;
+
+  // In crowded patterns, also look between the usual placement points.
+  for (let y = 0; y <= height; y += 8) {
+    for (let x = 0; x <= width; x += 8) {
+      const candidate = constrain({ x, y, angle: 0 });
+      if (!overlapsAnother(candidate)) return candidate;
     }
   }
-  return point(best.x, best.y);
+  return null;
 }
 
 function addPiece() {
-  if (drag) return;
+  if (drag || apexDrag) return;
+  const position = placement();
+  if (!position) return;
   remember(snapshot());
-  const piece = { ...placement(), angle: 0, id: nextId++, color: current()?.color ?? color };
+  const piece = { ...position, angle: 0, id: nextId++, color: current()?.color ?? color };
   pieces.push(piece);
   selected = piece.id;
   started = true;
@@ -296,6 +328,7 @@ function addPiece() {
 }
 
 function clearWork(nextKind = kind, needsConfirmation = true) {
+  if (drag || apexDrag) return;
   const clear = () => {
     pieces = [];
     selected = null;
@@ -380,7 +413,7 @@ board.addEventListener("pointerdown", event => {
   const piece = current();
   if (piece) {
     const start = pointerPosition(board, event);
-    drag = { id: event.pointerId, before, start, base: { ...piece }, mode: rotating ? "rotate" : "move", moved: false };
+    drag = { id: event.pointerId, before, start, base: { ...piece }, lastClear: { ...piece }, mode: rotating ? "rotate" : "move", moved: false };
     if (rotating) {
       drag.handle = sub(point(Number(rotating.dataset.x), Number(rotating.dataset.y)), piece);
       drag.anchor = sub(point(Number(rotating.dataset.ax), Number(rotating.dataset.ay)), piece);
@@ -390,8 +423,7 @@ board.addEventListener("pointerdown", event => {
   render();
 });
 
-board.addEventListener("pointermove", event => {
-  if (event.pointerId !== drag?.id) return;
+function updateDrag(event) {
   const p = pointerPosition(board, event);
   const delta = sub(p, drag.start);
   if (!drag.moved && length(delta) * screenScale(board) < 4) return;
@@ -406,25 +438,55 @@ board.addEventListener("pointermove", event => {
   const result = snapEnabled ? bestSnap(candidate, drag.mode, Math.min(tolerance, 28)) : { piece: candidate, cue: null };
   Object.assign(current(), result.piece);
   cue = result.cue;
+}
+
+board.addEventListener("pointermove", event => {
+  if (event.pointerId !== drag?.id) return;
+  updateDrag(event);
+  const piece = current();
+  if (!overlapsAnother(piece)) drag.lastClear = { ...piece };
   renderBoard();
 });
+
+function animateReturn(from, piece) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const offset = sub(from, piece);
+  const turn = normalAngle(from.angle - piece.angle);
+  const transformOrigin = `${piece.x}px ${piece.y}px`;
+  const frames = [
+    { transformOrigin, transform: `translate(${offset.x}px, ${offset.y}px) rotate(${turn}rad)` },
+    { transformOrigin, transform: "none" }
+  ];
+  const group = art.querySelector(`[data-id="${piece.id}"]`);
+  const timing = { duration: 170, easing: "cubic-bezier(.15, .8, .35, 1)" };
+  group.animate(frames, timing);
+  overlays.animate(frames, timing);
+}
 
 function finishDrag(event) {
   if (event.pointerId !== drag?.id) return;
   const piece = current();
-  const base = drag.base;
-  if (event.type === "pointerup") {
-    if (piece && (length(sub(piece, base)) > 1e-7 || Math.abs(normalAngle(piece.angle - base.angle)) > 1e-7)) remember(drag.before);
-  } else if (piece) {
+  const { base, lastClear, mode, before } = drag;
+  let rejected;
+  if (event.type === "pointerup" && drag.moved) {
+    updateDrag(event);
+    if (overlapsAnother(piece)) {
+      rejected = { ...piece };
+      Object.assign(piece, mode === "rotate" ? base : lastClear);
+    }
+    if (length(sub(piece, base)) > 1e-7 || Math.abs(normalAngle(piece.angle - base.angle)) > 1e-7) remember(before);
+  } else if (event.type !== "pointerup") {
     Object.assign(piece, base);
   }
   drag = cue = null;
   board.classList.remove("moving");
   render();
+  if (rejected) animateReturn(rejected, piece);
 }
 ["pointerup", "pointercancel", "lostpointercapture"].forEach(event => board.addEventListener(event, finishDrag));
 
 function setAspect(value, moving = false) {
+  if (started) return;
   if (freeShape) {
     ratio = clamp(value, shapeRatios[0], shapeRatios.at(-1));
     if (moving) {
@@ -692,6 +754,7 @@ function filename() {
 }
 
 $("#save").addEventListener("click", () => {
+  if (drag) return;
   saveDialog.showModal();
   showExport();
 });
