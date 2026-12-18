@@ -396,6 +396,37 @@ function bestSnap(piece, mode, distance) {
   return best;
 }
 
+function snapReturnPosition(piece, minimumDistance) {
+  const source = world(piece);
+  // A fully superimposed triangle can require a whole side's translation.
+  const longestSide = Math.max(...source.map((vertex, i) => length(sub(vertex, source[(i + 1) % 3]))));
+  const distance = Math.max(minimumDistance, longestSide);
+  const candidates = [];
+  for (const other of pieces) {
+    if (other.id === piece.id) continue;
+    for (const target of world(other)) {
+      for (const vertex of source) {
+        const offset = sub(target, vertex);
+        const candidate = { ...piece, ...add(piece, offset) };
+        candidates.push({ piece: candidate, distance: length(offset) });
+      }
+    }
+  }
+  const valid = candidates.filter(({ piece: candidate }) =>
+    length(sub(constrain(candidate), candidate)) < 1e-7 && !overlapsAnother(candidate));
+  let nearest = null;
+  for (const candidate of valid) {
+    if (candidate.distance > distance + 1e-7) continue;
+    if (!nearest || candidate.distance < nearest.distance) nearest = candidate;
+  }
+  return nearest?.piece ?? null;
+}
+
+function snapDistance(event) {
+  const tolerance = (event.pointerType === "touch" ? 15 : 11) / screenScale(board);
+  return Math.min(tolerance, 28);
+}
+
 function pointerPosition(svg, event) {
   const p = svg.createSVGPoint();
   p.x = event.clientX;
@@ -434,17 +465,19 @@ function updateDrag(event) {
     ...base, angle: normalAngle(base.angle + direction(sub(p, base)) - direction(sub(drag.start, base)))
   };
   const candidate = constrain(raw);
-  const tolerance = (event.pointerType === "touch" ? 15 : 11) / screenScale(board);
-  const result = snapEnabled ? bestSnap(candidate, drag.mode, Math.min(tolerance, 28)) : { piece: candidate, cue: null };
+  const result = snapEnabled ? bestSnap(candidate, drag.mode, snapDistance(event)) : { piece: candidate, cue: null };
   Object.assign(current(), result.piece);
   cue = result.cue;
+  return { raw, candidate };
 }
 
 board.addEventListener("pointermove", event => {
   if (event.pointerId !== drag?.id) return;
-  updateDrag(event);
+  const unsnapped = updateDrag(event)?.candidate;
   const piece = current();
   if (!overlapsAnother(piece)) drag.lastClear = { ...piece };
+  // A preview snap can overlap even when the pointer's placement is clear.
+  else if (drag.mode === "move" && unsnapped && !overlapsAnother(unsnapped)) drag.lastClear = unsnapped;
   renderBoard();
 });
 
@@ -469,10 +502,15 @@ function finishDrag(event) {
   const { base, lastClear, mode, before } = drag;
   let rejected;
   if (event.type === "pointerup" && drag.moved) {
-    updateDrag(event);
+    const { raw } = updateDrag(event);
     if (overlapsAnother(piece)) {
       rejected = { ...piece };
-      Object.assign(piece, mode === "rotate" ? base : lastClear);
+      if (mode === "rotate") {
+        Object.assign(piece, base);
+      } else {
+        const destination = snapEnabled ? snapReturnPosition(raw, snapDistance(event) * 1.75) : null;
+        Object.assign(piece, destination ?? lastClear);
+      }
     }
     if (length(sub(piece, base)) > 1e-7 || Math.abs(normalAngle(piece.angle - base.angle)) > 1e-7) remember(before);
   } else if (event.type !== "pointerup") {
